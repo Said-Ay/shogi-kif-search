@@ -1,10 +1,8 @@
 // Copyright (C) 2026 Said-Ay
 // SPDX-License-Identifier: GPL-3.0-only
 
-import type { Piece, PieceKind, Position } from "../shogi/sfen";
-
-/** 画像は public/shogi-images/ に置いている（sunfish-shogi/shogi-images、CC0） */
-const IMAGE_DIR = `${import.meta.env.BASE_URL}shogi-images`;
+import type { Position } from "../shogi/sfen";
+import { pieceImageUrl, IMAGE_DIR } from "../shogi/pieceImageUrl";
 
 const BOARD_SIZE = 9;
 
@@ -97,40 +95,4 @@ function Labels() {
       ))}
     </g>
   );
-}
-
-/** 画像のファイル名の駒の部分。王は先手が king（王）、後手が king2（玉） */
-const NORMAL_NAMES: Record<Exclude<PieceKind, "K">, string> = {
-  P: "pawn",
-  L: "lance",
-  N: "knight",
-  S: "silver",
-  G: "gold",
-  B: "bishop",
-  R: "rook",
-};
-
-const PROMOTED_NAMES: Partial<Record<PieceKind, string>> = {
-  P: "prom_pawn",
-  L: "prom_lance",
-  N: "prom_knight",
-  S: "prom_silver",
-  B: "horse",
-  R: "dragon",
-};
-
-/** 駒の画像の URL。後手の画像は、はじめから逆さまに描いてある */
-function pieceImageUrl(piece: Piece): string {
-  let name: string | undefined;
-  if (piece.promoted) {
-    name = PROMOTED_NAMES[piece.kind];
-  } else if (piece.kind === "K") {
-    name = piece.side === "black" ? "king" : "king2";
-  } else {
-    name = NORMAL_NAMES[piece.kind];
-  }
-  if (name === undefined) {
-    throw new Error(`成れない駒が成っています。kind: ${piece.kind}`);
-  }
-  return `${IMAGE_DIR}/futamoji/${piece.side}_${name}.png`;
 }

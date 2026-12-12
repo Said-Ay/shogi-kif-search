@@ -1,23 +1,48 @@
 import { Button, Container, Group, Stack, Text, Title } from "@mantine/core";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Board } from "./components/Board";
 import { Hand } from "./components/Hand";
 import { parseSfen } from "./shogi/sfen";
 
-/** 動作の確認用。初期局面、▲7六歩、△3四歩。sfens[n] が n 手目の局面。API につないだら差し替える */
-const SAMPLE_SFENS = [
-  "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b -",
-  "lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL w -",
-  "lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL b -",
-];
+const INITIAL_SFEN =
+  "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b -";
+type Move = {
+  move_number: number;
+  move: string;
+  time_seconds: number | null;
+  position_hash: string;
+  sfen: string;
+};
 
 function App() {
+  // 表示する対局は URL の ?game=<game_id> で表す。なければ null
+  const gameId = new URLSearchParams(window.location.search).get("game");
+  const [sfens, setSfens] = useState<string[]>([INITIAL_SFEN]);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    // 対局を選んでいないときは、取りに行かずに初期局面だけを表示する
+    if (gameId === null) {
+      return;
+    }
+    fetch(`/api/games/${gameId}/moves`)
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`対局を読み込めませんでした（${response.status}）`);
+        }
+        return response.json();
+      })
+      .then((data) =>
+        setSfens([INITIAL_SFEN, ...data.moves.map((move: Move) => move.sfen)]),
+      )
+      .catch((e: Error) => setError(e.message));
+  }, [gameId]);
   const [moveNumber, setMoveNumber] = useState(0);
-  const lastMoveNumber = SAMPLE_SFENS.length - 1;
-  const position = parseSfen(SAMPLE_SFENS[moveNumber]);
+  const lastMoveNumber = sfens.length - 1;
+  const position = parseSfen(sfens[moveNumber]);
   return (
     <Container py="md">
       <Title order={1}>shogi-kif-search</Title>
+      {error && <Text c="red">{error}</Text>}
       <Group my="sm">
         <Button
           variant="default"

@@ -9,8 +9,10 @@ import {
   Text,
   Textarea,
 } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { useState } from "react";
 import { ApiError, createGame } from "../api";
+import { openGame } from "../navigation";
 import type { Side } from "../shogi/sfen";
 import { decodeKif } from "../shogi/decodeKif";
 import { stripPersonalInfo } from "../shogi/stripPersonalInfo";
@@ -106,6 +108,21 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
               return;
             }
             onUploaded(gameId);
+            setKifFile(null);
+            setTextInputValue("");
+            notifications.show({
+              title: "登録しました",
+              message: (
+                <Button
+                  size="xs"
+                  variant="light"
+                  onClick={() => openGame(gameId)}
+                >
+                  対局へ移動
+                </Button>
+              ),
+              autoClose: 5000,
+            });
           } finally {
             setSaving(false);
           }

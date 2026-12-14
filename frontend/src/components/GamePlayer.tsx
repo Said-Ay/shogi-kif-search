@@ -6,7 +6,7 @@ import { notifications } from "@mantine/notifications";
 import { useEffect, useState } from "react";
 import { ApiError, fetchGameMoves } from "../api";
 import type { MoveResponse } from "../api";
-import { absoluteGameUrl } from "../navigation";
+import { absoluteGameUrl, openHome, rememberMove } from "../navigation";
 import { parseSfen } from "../shogi/sfen";
 import { Board } from "./Board";
 import { Hand } from "./Hand";
@@ -50,6 +50,17 @@ export function GamePlayer({ gameId, initialMove }: GamePlayerProps) {
   const position = parseSfen(shownMoveData?.sfen ?? INITIAL_SFEN);
   return (
     <>
+      <Button
+        variant="subtle"
+        px={0}
+        onClick={() => {
+          // 「進む」で戻ってきたとき、今の手数から表示できるように、移る前に URL に入れる（decisions #83）
+          rememberMove(gameId, shownMove);
+          openHome();
+        }}
+      >
+        ← 一覧に戻る
+      </Button>
       {error && <Text c="red">{error}</Text>}
       <Group justify="space-between" my="sm">
         <Group>

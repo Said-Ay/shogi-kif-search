@@ -10,8 +10,10 @@ import { openGame } from "./navigation";
 
 function App() {
   const [uploadCount, setUploadCount] = useState(0);
-  // 表示する対局は URL の ?game=<game_id> で表す。なければ null で、登録の画面を出す
-  const gameId = new URLSearchParams(window.location.search).get("game");
+  const params = new URLSearchParams(window.location.search);
+  const gameId = params.get("game");
+  const rawMove = Number(params.get("move"));
+  const initialMove = Number.isInteger(rawMove) && rawMove >= 0 ? rawMove : 0;
   return (
     <Container py="md">
       <Title order={1}>shogi-kif-search</Title>
@@ -25,7 +27,7 @@ function App() {
           <GameList onSelect={openGame} reloadKey={uploadCount} />
         </Stack>
       ) : (
-        <GamePlayer gameId={gameId} />
+        <GamePlayer gameId={gameId} initialMove={initialMove} />
       )}
     </Container>
   );

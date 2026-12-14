@@ -5,8 +5,10 @@
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from shogi_kif_search.game import iter_played_moves, iter_positions
-from shogi_kif_search.kif import read_kif
+from shogi_kif_search.kif import parse_kif, read_kif
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,3 +34,11 @@ def test_iter_played_moves(game_001_path: Path) -> None:
     assert [p.move for p in played] == list(game.moves)
     # 初期局面を除いた局面と、同じ順に対応する
     assert [p.after for p in played] == positions[1:]
+
+
+def test_iter_positions_king_capture() -> None:
+    """玉を取る手は、KeyErrorではなく何手目かが付いたValueErrorになることを確認する(#97)。"""
+    # 5七の歩を、後手の玉がいる5一に動かす
+    game = parse_kif("1 ５一歩(57)\n")
+    with pytest.raises(ValueError, match=r"^1手目: 玉は取れません"):
+        list(iter_positions(game))

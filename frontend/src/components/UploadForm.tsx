@@ -9,6 +9,7 @@ import {
   Text,
 } from "@mantine/core";
 import { useState } from "react";
+import { ApiError, createGame } from "../api";
 import type { Side } from "../shogi/sfen";
 import { decodeKif } from "../shogi/decodeKif";
 
@@ -48,18 +49,19 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
           setError(null);
           const bytes = await kifFile.arrayBuffer();
           const kif = decodeKif(bytes);
-          const response = await fetch("/api/games", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ kif, my_side: mySide }),
-          });
-          // KIF として読めない棋譜なら 400 が返る
-          if (!response.ok) {
-            setError(`登録できませんでした（${response.status}）`);
+          let gameId: string;
+          try {
+            gameId = await createGame(kif, mySide);
+          } catch (e) {
+            // KIF として読めない棋譜なら 400 が返る
+            setError(
+              e instanceof ApiError
+                ? `登録できませんでした（${e.status}）`
+                : "登録できませんでした",
+            );
             return;
           }
-          const result = await response.json();
-          onUploaded(result.game_id);
+          onUploaded(gameId);
         }}
       >
         登録

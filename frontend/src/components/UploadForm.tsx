@@ -13,6 +13,7 @@ type UploadFormProps = {
 export function UploadForm({ onUploaded }: UploadFormProps) {
   const [kifFile, setKifFile] = useState<File | null>(null);
   const [mySide, setMySide] = useState<Side>("black");
+
   return (
     <Stack>
       <FileInput
@@ -20,6 +21,7 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
         accept=".kif"
         value={kifFile}
         onChange={setKifFile}
+        placeholder="KIFファイルを選ぶ"
       />
       <SegmentedControl
         data={[
@@ -29,7 +31,7 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
         value={mySide}
         onChange={setMySide}
       />
-      <Button disabled={kifFile === null} onClick={() => onUploaded("game_id")}>
+      <Button disabled={kifFile === null} onClick={() => onUploaded("gameId")}>
         登録
       </Button>
     </Stack>

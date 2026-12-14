@@ -20,8 +20,8 @@ type Move = {
 };
 
 type GamePlayerProps = {
-  /** 再生する対局の ID。null なら初期局面だけを表示する */
-  gameId: string | null;
+  /** 再生する対局の ID */
+  gameId: string;
 };
 
 /** 対局を API から読み込み、前へ・次へで1手ずつ再生する */
@@ -29,10 +29,6 @@ export function GamePlayer({ gameId }: GamePlayerProps) {
   const [sfens, setSfens] = useState<string[]>([INITIAL_SFEN]);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    // 対局を選んでいないときは、取りに行かずに初期局面だけを表示する
-    if (gameId === null) {
-      return;
-    }
     fetch(`/api/games/${gameId}/moves`)
       .then((response) => {
         if (!response.ok) {

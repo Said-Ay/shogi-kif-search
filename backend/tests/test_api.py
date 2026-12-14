@@ -3,7 +3,7 @@
 
 """api.pyのテスト。
 
-PostgreSQLに対して動かす。環境変数 DATABASE_URL がなければ飛ばす。
+専用のPostgreSQLに対して動かす。手元で TEST_DATABASE_URL がなければ飛ばす。
 各テストは1つのトランザクションの中で動き、終わったら取り消すので、DBにデータは残らない。
 """
 
@@ -15,15 +15,18 @@ from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select, update
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import create_engine, func, make_url, select, update
 from sqlalchemy.orm import Session
 
-from shogi_kif_search.api import MAX_BODY_BYTES, app, get_db, get_engine
+from shogi_kif_search.api import MAX_BODY_BYTES, app, get_db
 from shogi_kif_search.db import Game, Move, Position
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import AsyncIterator, Iterator
     from pathlib import Path
+
+    from sqlalchemy import Engine
 
     from shogi_kif_search.db import Base
 
@@ -47,12 +50,30 @@ GAME_001_LAST = {
 }
 
 
+@pytest.fixture(scope="module")
+def db_engine() -> Iterator[Engine]:
+    """開発用の接続先にフォールバックせず、テスト専用DBにだけ接続する。"""
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        if os.environ.get("CI"):
+            pytest.fail("CIでは TEST_DATABASE_URL が必要です。")
+        pytest.skip("APIテストは bash test-with-db.sh で実行できます。")
+    if url == os.environ.get("DATABASE_URL"):
+        pytest.fail("TEST_DATABASE_URL には開発用とは別のDBを指定してください。")
+    database = make_url(url).database
+    if not database or not database.endswith("_test"):
+        pytest.fail("テスト用DBの名前は _test で終わる必要があります。")
+    engine = create_engine(url)
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+
+
 @pytest.fixture
-def session() -> Iterator[Session]:
+def session(db_engine: Engine) -> Iterator[Session]:
     """テストが終わったら取り消すトランザクションの中のセッション。"""
-    if not os.environ.get("DATABASE_URL"):
-        pytest.skip("環境変数 DATABASE_URL がないので、APIのテストを飛ばす。")
-    with get_engine().connect() as connection:
+    with db_engine.connect() as connection:
         transaction = connection.begin()
         # API の中の commit は、外側のトランザクションを確定させず、セーブポイントを確定させるだけにする
         session = Session(bind=connection, join_transaction_mode="create_savepoint")
@@ -93,16 +114,17 @@ def test_create_and_get_game(client: TestClient, game_001_path: Path) -> None:
     assert moves[-1] == GAME_001_LAST
 
 
-def test_create_game_same_positions(client: TestClient, session: Session, game_001_path: Path) -> None:
+def test_create_game_same_positions(client: TestClient, session: Session) -> None:
     """同じ棋譜を2回送ると2回とも登録でき、局面の行は増えないことを確認する。"""
-    kif = game_001_path.read_text(encoding="utf-8")
+    kif = "1 ７六歩(77)\n"
     response = client.post("/api/games", json={"kif": kif, "my_side": "black"})
     assert response.status_code == HTTPStatus.CREATED
-    first_count = _count(session, Position)
+    assert _count(session, Position) == 1
 
     response = client.post("/api/games", json={"kif": kif, "my_side": "white"})
     assert response.status_code == HTTPStatus.CREATED
-    assert _count(session, Position) == first_count
+    assert _count(session, Game) == 2  # noqa: PLR2004
+    assert _count(session, Position) == 1
 
 
 @pytest.mark.parametrize(
@@ -152,33 +174,31 @@ def _post_games(client: TestClient, session: Session, kifs: list[str]) -> list[s
     return game_ids
 
 
-def test_get_games(client: TestClient, session: Session, game_001_path: Path) -> None:
+def test_get_games(client: TestClient, session: Session) -> None:
     """棋譜の一覧が新しい順に並び、手数と区切る前の数が返ることを確認する。"""
-    games_before = _count(session, Game)
-    kifs = [game_001_path.read_text(encoding="utf-8"), "1 ７六歩(77)\n", "1 ２六歩(27)\n2 ８四歩(83)\n"]
+    kifs = ["1 不戦勝\n", "1 ７六歩(77)\n", "1 ２六歩(27)\n2 ８四歩(83)\n"]
     game_ids = _post_games(client, session, kifs)
 
     response = client.get("/api/games", params={"limit": 3})
     assert response.status_code == HTTPStatus.OK
     data = response.json()
-    assert data["total"] == games_before + len(kifs)
+    assert data["total"] == len(kifs)
     # 最後に登録したものが先頭に来る
     assert [game["game_id"] for game in data["games"]] == list(reversed(game_ids))
-    assert [game["move_count"] for game in data["games"]] == [2, 1, GAME_001_MOVES]
+    assert [game["move_count"] for game in data["games"]] == [2, 1, 0]
     assert data["games"][0]["my_side"] == "black"
-    # 終局の行がない棋譜は unknown、game_001.kif は77手目(先手の番)の投了なので後手の勝ち
-    assert [game["result"] for game in data["games"]] == ["unknown", "unknown", "white_win"]
+    assert [game["result"] for game in data["games"]] == ["unknown", "unknown", "black_win"]
+    assert client.get(f"/api/games/{game_ids[0]}/moves").json()["moves"] == []
 
 
 def test_get_games_limit_offset(client: TestClient, session: Session) -> None:
     """`limit` と `offset` で区切れて、`total` は区切る前の数のままであることを確認する。"""
-    games_before = _count(session, Game)
     game_ids = _post_games(client, session, ["1 ７六歩(77)\n"] * 3)
 
     response = client.get("/api/games", params={"limit": 1, "offset": 1})
     assert response.status_code == HTTPStatus.OK
     data = response.json()
-    assert data["total"] == games_before + len(game_ids)
+    assert data["total"] == len(game_ids)
     assert [game["game_id"] for game in data["games"]] == [game_ids[1]]
 
 
@@ -196,15 +216,15 @@ def test_get_games_invalid_params(client: TestClient, params: dict[str, int]) ->
     assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
 
 
-def test_get_game(client: TestClient, session: Session, game_001_path: Path) -> None:
+def test_get_game(client: TestClient, session: Session) -> None:
     """1局の情報が、一覧の1件と同じ形で返ることを確認する。"""
-    [game_id] = _post_games(client, session, [game_001_path.read_text(encoding="utf-8")])
+    [game_id] = _post_games(client, session, ["1 ７六歩(77)\n2 ３四歩(33)\n3 投了\n"])
 
     response = client.get(f"/api/games/{game_id}")
     assert response.status_code == HTTPStatus.OK
     game = response.json()
     assert game["game_id"] == game_id
-    assert game["move_count"] == GAME_001_MOVES
+    assert game["move_count"] == 2  # noqa: PLR2004
     assert game["result"] == "white_win"
     listed = client.get("/api/games", params={"limit": 1}).json()["games"][0]
     assert game == listed
@@ -227,25 +247,34 @@ def _position_hash(client: TestClient, game_id: str, move_number: int) -> str:
     return position_hash
 
 
-def test_search_position(client: TestClient, session: Session, game_001_path: Path) -> None:
-    """同じ局面を通る2局を登録するとどちらも検索の結果に出ることを確認する。"""
-    kif = game_001_path.read_text(encoding="utf-8")
-    [first_id] = _post_games(client, session, [kif])
-    position_hash = _position_hash(client, first_id, GAME_001_MOVES)
-    # 手元のDBにすでに同じ棋譜があっても確かめられるように、登録の前後の差で数える
-    before = client.get(f"/api/positions/{position_hash}/games").json()
-
-    [second_id] = _post_games(client, session, [kif])
-    response = client.get(f"/api/positions/{position_hash}/games", params={"limit": 100})
-    assert response.status_code == HTTPStatus.OK
-    data = response.json()
-    assert data["position_hash"] == position_hash
-    assert data["total"] == before["total"] + 1
-    assert data["summary"]["games"] == before["summary"]["games"] + 1
-    # game_001.kif は77手目(先手の番)の投了なので、後手の勝ちとして数える
-    assert data["summary"]["white_win"] == before["summary"]["white_win"] + 1
-    found = {(o["game_id"], o["move_number"]) for o in data["occurrences"]}
-    assert {(first_id, GAME_001_MOVES), (second_id, GAME_001_MOVES)} <= found
+def test_search_position(client: TestClient, session: Session) -> None:
+    """検索結果を新しい順に区切っても、勝敗の内訳は全対局から集計する。"""
+    first = "1 ５六歩(57)\n"
+    # 同じ棋譜も別の対局として数える。先後の勝ち数を変えて取り違えも検出する。
+    black_win = first + "2 投了\n"
+    kifs = [black_win, first + "2 ３四歩(33)\n3 投了\n", first + "2 千日手\n", first, black_win]
+    game_ids = _post_games(client, session, kifs)
+    position_hash = _position_hash(client, game_ids[0], 1)
+    url = f"/api/positions/{position_hash}/games"
+    newest_first = list(reversed(game_ids))
+    limit = 3
+    for offset in (0, limit):
+        response = client.get(url, params={"limit": limit, "offset": offset})
+        assert response.status_code == HTTPStatus.OK
+        data = response.json()
+        assert data["position_hash"] == position_hash
+        assert data["total"] == len(kifs)
+        assert data["summary"] == {
+            "games": len(kifs),
+            "black_win": 2,
+            "white_win": 1,
+            "draw": 1,
+            "unknown": 1,
+        }
+        expected_ids = newest_first[offset : offset + limit]
+        assert [(o["game_id"], o["move_number"]) for o in data["occurrences"]] == [
+            (game_id, 1) for game_id in expected_ids
+        ]
 
 
 def test_search_position_twice_in_one_game(client: TestClient, session: Session) -> None:
@@ -275,7 +304,7 @@ def test_search_position_not_found(client: TestClient) -> None:
     [
         pytest.param("29219CE88AAEB5BA", id="upper_case"),
         pytest.param("29219ce88aaeb5b", id="too_short"),
-        pytest.param("29219ce88aaeb5bag", id="too_long"),
+        pytest.param("29219ce88aaeb5baa", id="too_long"),
         pytest.param("zz219ce88aaeb5ba", id="not_hex"),
     ],
 )
@@ -295,16 +324,24 @@ def test_create_game_too_large(client: TestClient, session: Session) -> None:
     assert (_count(session, Game), _count(session, Move)) == before
 
 
-def test_create_game_too_large_chunked(client: TestClient, session: Session) -> None:
-    """Content-Length のない chunked の本文も、上限を超えたところで 413 で断り、対局も指し手も残さない。"""
-    before = (_count(session, Game), _count(session, Move))
-    chunk = b"x" * 100_000
+@pytest.mark.anyio
+@pytest.mark.usefixtures("client")
+@pytest.mark.parametrize(
+    ("extra", "status"),
+    [(0, HTTPStatus.CREATED), (1, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)],
+)
+async def test_create_game_chunked(session: Session, extra: int, status: HTTPStatus) -> None:
+    """分割した本文の合計が上限ちょうどなら登録でき、1バイト超えると413になる。"""
 
-    def body() -> Iterator[bytes]:
-        for _ in range(MAX_BODY_BYTES // len(chunk) + 1):
-            yield chunk
+    # TestClient は本文をまとめて読む。ASGITransport で各断片を別の http.request として渡す。
+    async def body() -> AsyncIterator[bytes]:
+        payload = '{"kif":"1 ７六歩(77)","my_side":"black"}'.encode()
+        yield payload
+        yield b" " * (MAX_BODY_BYTES - len(payload) + extra)
 
-    response = client.post("/api/games", content=body(), headers={"Content-Type": "application/json"})
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
+        response = await http.post("/api/games", content=body(), headers={"Content-Type": "application/json"})
 
-    assert response.status_code == HTTPStatus.REQUEST_ENTITY_TOO_LARGE
-    assert (_count(session, Game), _count(session, Move)) == before
+    assert response.status_code == status
+    expected = 1 if status == HTTPStatus.CREATED else 0
+    assert _count(session, Game) == _count(session, Move) == expected

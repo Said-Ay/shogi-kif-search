@@ -166,7 +166,8 @@ def test_get_games(client: TestClient, session: Session, game_001_path: Path) ->
     assert [game["game_id"] for game in data["games"]] == list(reversed(game_ids))
     assert [game["move_count"] for game in data["games"]] == [2, 1, GAME_001_MOVES]
     assert data["games"][0]["my_side"] == "black"
-    assert data["games"][0]["result"] == "unknown"
+    # 終局の行がない棋譜は unknown、game_001.kif は77手目(先手の番)の投了なので後手の勝ち
+    assert [game["result"] for game in data["games"]] == ["unknown", "unknown", "white_win"]
 
 
 def test_get_games_limit_offset(client: TestClient, session: Session) -> None:
@@ -204,6 +205,7 @@ def test_get_game(client: TestClient, session: Session, game_001_path: Path) -> 
     game = response.json()
     assert game["game_id"] == game_id
     assert game["move_count"] == GAME_001_MOVES
+    assert game["result"] == "white_win"
     listed = client.get("/api/games", params={"limit": 1}).json()["games"][0]
     assert game == listed
 
@@ -240,7 +242,8 @@ def test_search_position(client: TestClient, session: Session, game_001_path: Pa
     assert data["position_hash"] == position_hash
     assert data["total"] == before["total"] + 1
     assert data["summary"]["games"] == before["summary"]["games"] + 1
-    assert data["summary"]["unknown"] == before["summary"]["unknown"] + 1
+    # game_001.kif は77手目(先手の番)の投了なので、後手の勝ちとして数える
+    assert data["summary"]["white_win"] == before["summary"]["white_win"] + 1
     found = {(o["game_id"], o["move_number"]) for o in data["occurrences"]}
     assert {(first_id, GAME_001_MOVES), (second_id, GAME_001_MOVES)} <= found
 

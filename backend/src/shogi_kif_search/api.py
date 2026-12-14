@@ -33,6 +33,7 @@ from shogi_kif_search.repository import (
     search_position,
     summarize_position,
 )
+from shogi_kif_search.result import judge_result
 
 # リクエストの本文の上限。decisions #75 のとおり。KIF は1局で数十 KB ほどなので、1 MB あれば足りる
 MAX_BODY_BYTES = 1_000_000
@@ -219,7 +220,9 @@ def create_game(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     user: User = get_or_create_user(session, "local")
-    game: Game = Game(user_id=user.user_id, my_side=request.my_side, game_id=uuid.uuid4(), result="unknown")
+    game: Game = Game(
+        user_id=user.user_id, my_side=request.my_side, game_id=uuid.uuid4(), result=judge_result(kif_game)
+    )
     session.add(game)
     add_positions(session, played_moves)
     add_moves(session, game.game_id, played_moves)

@@ -9,7 +9,7 @@ import cshogi
 import pytest
 from cshogi import KIF
 
-from shogi_kif_search.kif import KifGame, parse_kif, parse_kif_move, read_kif
+from shogi_kif_search.kif import KifGame, KifParseError, parse_kif, parse_kif_move, read_kif
 from shogi_kif_search.move import DropMove, Move, NormalMove, Square
 from shogi_kif_search.piece import PieceKind
 from shogi_kif_search.usi import parse_usi
@@ -74,7 +74,7 @@ def test_read_kif_game(game_001_path: Path) -> None:
     game = read_kif(game_001_path)
 
     assert len(game.moves) == 76  # noqa: PLR2004 棋譜の手数
-    assert game == KifGame(handicap="平手", moves=expected_moves)
+    assert game == KifGame(handicap="平手", moves=expected_moves, end_word="投了", end_move_number=77)
 
 
 @pytest.mark.parametrize("encoding", ["utf-8-sig", "cp932"])
@@ -86,44 +86,56 @@ def test_read_kif_encoding(tmp_path: Path, game_001_path: Path, encoding: str) -
 
 
 @pytest.mark.parametrize(
-    "text",
+    ("text", "end_word", "end_move_number"),
     [
         pytest.param(
             "手合割：平手\n手数----指手--\n1 ２六歩(27)\n2 ８四歩(83)\n3 ２五歩(26)\n4 中断\n5 ７六歩(77)\n",
+            "中断",
+            4,
             id="end_line",
         ),
         pytest.param(
             "1 ２六歩(27)\n2 ８四歩(83)\n3 ２五歩(26)+\n\n変化：3手\n3 ７六歩(77)\n",
+            None,
+            None,
             id="variation_without_end_line",
         ),
         pytest.param(
             "# コメント\n先手段級：初段\n1 ２六歩(27)\n*指し手のコメント\n2 ８四歩(83)\n3 ２五歩(26)\n",
+            None,
+            None,
             id="comment_and_unknown_header",
         ),
     ],
 )
-def test_parse_kif(text: str) -> None:
+def test_parse_kif(text: str, end_word: str | None, end_move_number: int | None) -> None:
     """終局の行か変化の行で止まり、コメントと未知のヘッダーを読み捨てることを確認する。
 
-    手合割を省略した棋譜は平手として読む。
+    手合割を省略した棋譜は平手として読む。終局の行があれば、その言葉と手数を持ち、なければ None になる。
     """
-    assert parse_kif(text) == KifGame(handicap="平手", moves=_FIRST_MOVES)
+    assert parse_kif(text) == KifGame(
+        handicap="平手", moves=_FIRST_MOVES, end_word=end_word, end_move_number=end_move_number
+    )
 
 
 @pytest.mark.parametrize(
-    ("text", "message"),
+    ("text", "line_number", "message"),
     [
-        ("1 ２六歩(27)\n3 ８四歩(83)\n", "2行目: 手数が2ではありません。"),
-        ("手合割：香落ち\n", "1行目: 平手以外の手合割には対応していません。"),
-        ("1 ２六歩(27)\n&しおり\n", "2行目: しおりには対応していません。"),
-        ("1 ２六歩(27)\nまで1手\n", "2行目: KIF形式の行として読めません。"),
-        ("1 同　歩(23)\n", "1行目: 直前の指し手がないので「同」を解釈できません。"),
+        ("1 ２六歩(27)\n3 ８四歩(83)\n", 2, "2行目: 手数が2ではありません。"),
+        ("手合割：香落ち\n", 1, "1行目: 平手以外の手合割には対応していません。"),
+        ("1 ２六歩(27)\n&しおり\n", 2, "2行目: しおりには対応していません。"),
+        ("1 ２六歩(27)\nまで1手\n", 2, "2行目: KIF形式の行として読めません。"),
+        ("1 同　歩(23)\n", 1, "1行目: 直前の指し手がないので「同」を解釈できません。"),
     ],
 )
-def test_parse_kif_invalid(text: str, message: str) -> None:
-    """手数の欠け、平手以外の手合割、しおり、どの形式にも当てはまらない行、読めない指し手はValueErrorになることを確認する。"""
-    with pytest.raises(ValueError, match=message):
+def test_parse_kif_invalid(text: str, line_number: int, message: str) -> None:
+    """読めない棋譜は KifParseError になり、行番号を属性から取り出せることを確認する。
+
+    手数の欠け、平手以外の手合割、しおり、どの形式にも当てはまらない行、読めない指し手を試す。
+    """
+    with pytest.raises(KifParseError, match=message) as excinfo:
         parse_kif(text)
+    assert excinfo.value.line_number == line_number
 
 
 @pytest.mark.parametrize(

@@ -8,7 +8,7 @@
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func, select
+from sqlalchemy import distinct, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from shogi_kif_search.db import Game, Move, Position
@@ -148,3 +148,61 @@ def get_game_with_move_count(session: Session, game_id: uuid.UUID) -> tuple[Game
         return None
     game, move_count = row
     return game, move_count
+
+
+def search_position(session: Session, position_hash: int, limit: int, offset: int) -> list[tuple[Game, int]]:
+    """その局面が現れた手を、対局と手数の組にして区切って取り出す。
+
+    対局の登録日時の降順に並べ、同じなら対局のIDの順、同じ対局の中では手数の順にする。
+
+    Args:
+        session: DBのセッション。
+        position_hash: 探す局面のハッシュ。
+        limit: 取り出す数の上限。
+        offset: 先頭から飛ばす数。
+
+    Returns:
+        対局と、その局面になった手数の組。
+    """
+    statement = (
+        select(Game, Move.move_number)
+        .join(Move, Move.game_id == Game.game_id)
+        .where(Move.position_hash == position_hash)
+        .order_by(Game.created_at.desc(), Game.game_id, Move.move_number)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [(game, move_number) for game, move_number in session.execute(statement).all()]
+
+
+def count_occurrences(session: Session, position_hash: int) -> int:
+    """その局面が現れた手の数を数える。1局に2回現れたら2と数える。
+
+    Args:
+        session: DBのセッション。
+        position_hash: 探す局面のハッシュ。
+
+    Returns:
+        区切る前の、現れた手の数。
+    """
+    statement = select(func.count()).select_from(Move).where(Move.position_hash == position_hash)
+    return session.scalar(statement) or 0
+
+
+def summarize_position(session: Session, position_hash: int) -> dict[str, int]:
+    """その局面が現れた対局を、盤上の結果ごとに数える。
+
+    Args:
+        session: DBのセッション。
+        position_hash: 探す局面のハッシュ。
+
+    Returns:
+        `black_win` などの盤上の結果から、対局の数への対応。現れなかった結果は含まない。
+    """
+    statement = (
+        select(Game.result, func.count(distinct(Game.game_id)))
+        .join(Move, Move.game_id == Game.game_id)
+        .where(Move.position_hash == position_hash)
+        .group_by(Game.result)
+    )
+    return dict(session.execute(statement).all())

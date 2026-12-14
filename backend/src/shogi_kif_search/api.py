@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 from functools import cache
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Path, Query
 from pydantic import BaseModel
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
@@ -25,9 +25,12 @@ from shogi_kif_search.repository import (
     add_moves,
     add_positions,
     count_games,
+    count_occurrences,
     get_game_with_move_count,
     list_games,
     list_moves_with_sfen,
+    search_position,
+    summarize_position,
 )
 
 app = FastAPI()
@@ -35,6 +38,9 @@ app = FastAPI()
 # 棋譜の一覧を区切るときの、1回に返す数の既定値と上限
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
+
+# 局面ハッシュの書き方。16桁の小文字の16進数だけを受け付け、同じ検索の URL を1つに決める
+POSITION_HASH_PATTERN = r"^[0-9a-f]{16}$"
 
 
 class GameCreateRequestSchema(BaseModel):
@@ -117,6 +123,60 @@ class GameListResponseSchema(BaseModel):
 
     total: int
     games: list[GameSummarySchema]
+
+
+class PositionSummarySchema(BaseModel):
+    """同一局面の検索の対局件数と勝敗。
+
+    1局に同じ局面が2回現れても1局と数える。
+
+    Attributes:
+        games: その局面が現れた対局の数。
+        black_win: そのうち先手が勝った対局の数。
+        white_win: そのうち後手が勝った対局の数。
+        draw: そのうち引き分けの対局の数。
+        unknown: そのうち結果の分からない対局の数。
+    """
+
+    games: int
+    black_win: int
+    white_win: int
+    draw: int
+    unknown: int
+
+
+class OccurrenceSchema(BaseModel):
+    """同一局面の検索の、その局面が現れた手の1件分。
+
+    Attributes:
+        game_id: 対局のID。
+        move_number: その局面になった手数。
+        created_at: 対局の棋譜を登録した日時。
+        my_side: 自分が先手なら `black`、後手なら `white`。
+        result: 盤上の結果。
+    """
+
+    game_id: uuid.UUID
+    move_number: int
+    created_at: datetime
+    my_side: str
+    result: str
+
+
+class PositionSearchResponseSchema(BaseModel):
+    """同一局面の検索のレスポンス。
+
+    Attributes:
+        position_hash: 探した局面のハッシュ。
+        total: 区切る前の、その局面が現れた手の数。
+        summary: 対局の単位で数えた件数と勝敗。
+        occurrences: その局面が現れた手。区切ったもの。
+    """
+
+    position_hash: str
+    total: int
+    summary: PositionSummarySchema
+    occurrences: list[OccurrenceSchema]
 
 
 def _game_summary(game: Game, move_count: int) -> GameSummarySchema:
@@ -206,5 +266,43 @@ def get_game_moves(
                 sfen=sfen,
             )
             for move, sfen in rows
+        ],
+    )
+
+
+@app.get("/api/positions/{position_hash}/games", response_model=PositionSearchResponseSchema)
+def get_position_games(
+    position_hash: Annotated[str, Path(pattern=POSITION_HASH_PATTERN)],
+    session: Annotated[Session, Depends(get_db)],
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> PositionSearchResponseSchema:
+    """その局面が現れた対局の手を探す。
+
+    該当がなくても404にせず空の一覧を返す。局面の表は全ユーザーで共有しているので
+    応答を変えると誰かがその局面を通ったことが分かってしまうため。
+    """
+    hash_value = int(position_hash, 16)
+    counts = summarize_position(session, hash_value)
+    rows = search_position(session, hash_value, limit=limit, offset=offset)
+    return PositionSearchResponseSchema(
+        position_hash=position_hash,
+        total=count_occurrences(session, hash_value),
+        summary=PositionSummarySchema(
+            games=sum(counts.values()),
+            black_win=counts.get("black_win", 0),
+            white_win=counts.get("white_win", 0),
+            draw=counts.get("draw", 0),
+            unknown=counts.get("unknown", 0),
+        ),
+        occurrences=[
+            OccurrenceSchema(
+                game_id=game.game_id,
+                move_number=move_number,
+                created_at=game.created_at,
+                my_side=game.my_side,
+                result=game.result,
+            )
+            for game, move_number in rows
         ],
     )

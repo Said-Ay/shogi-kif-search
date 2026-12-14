@@ -26,7 +26,6 @@ def test_kif_conversion(kif_path: Path) -> None:
     cshogi_kif_data = cshogi.KIF.Parser.parse_str(kif_text)
     position = Position.initial()
     cshogi_board = cshogi.Board()
-    assert to_sfen(position) == cshogi_board.sfen()
     assert len(kif_game.moves) == len(cshogi_kif_data.moves), (
         f"{kif_path.name}: 指し手数が一致しません。"
         f"自作={len(kif_game.moves)}、"

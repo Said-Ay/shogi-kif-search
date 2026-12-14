@@ -14,9 +14,11 @@ from shogi_kif_search.position import Position
 from shogi_kif_search.sfen import strip_move_number, to_sfen
 
 
-def test_initial_sfen() -> None:
-    """平手の初期局面のSFENがcshogiと一致することを確認する。"""
-    assert to_sfen(Position.initial()) == cshogi.Board().sfen()
+def test_cshogi_sfen() -> None:
+    """平手の初期局面のSFENが自作とcshogiの両方で固定値と一致することを確認する。"""
+    expected = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"
+    assert cshogi.Board().sfen() == expected
+    assert to_sfen(Position.initial()) == expected
 
 
 @pytest.mark.parametrize(

@@ -131,6 +131,16 @@ def test_square_to_index(square: Square, expected: tuple[int, int]) -> None:
             id="capture_and_promote_promoted_piece",
         ),
         pytest.param(
+            {
+                Square(6, 4): Piece(PieceKind.GOLD, Color.BLACK),
+                Square(6, 3): Piece(PieceKind.PAWN, Color.WHITE),
+            },
+            {},
+            NormalMove(from_square=Square(6, 4), to_square=Square(6, 3), promote=True),
+            "金と玉は成れません。",
+            id="capture_and_promote_gold",
+        ),
+        pytest.param(
             {},
             {},
             DropMove(square=Square(5, 5), kind=PieceKind.PAWN),

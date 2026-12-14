@@ -5,17 +5,8 @@
 
 import pytest
 
-from shogi_kif_search.kif import KifGame
+from shogi_kif_search.kif import parse_kif
 from shogi_kif_search.result import GameResult, judge_result
-
-# 終局の行の手数。奇数は先手の番、偶数は後手の番
-BLACK_TO_MOVE = 77
-WHITE_TO_MOVE = 76
-
-
-def _game(end_word: str | None, end_move_number: int | None) -> KifGame:
-    """終局の情報だけを持つ棋譜を作る。結果は指し手に関係しないので、指し手は空にする。"""
-    return KifGame(handicap="平手", moves=(), end_word=end_word, end_move_number=end_move_number)
 
 
 @pytest.mark.parametrize(
@@ -37,10 +28,14 @@ def _game(end_word: str | None, end_move_number: int | None) -> KifGame:
 )
 def test_judge_result(end_word: str, black_to_move: GameResult, white_to_move: GameResult) -> None:
     """12個の終局の言葉それぞれで、手番が先手のときと後手のときの結果を確認する。"""
-    assert judge_result(_game(end_word, BLACK_TO_MOVE)) == black_to_move
-    assert judge_result(_game(end_word, WHITE_TO_MOVE)) == white_to_move
+    black = parse_kif(f"1 {end_word}\n")
+    white = parse_kif(f"1 ７六歩(77)\n2 {end_word}\n")
+    assert (black.end_word, black.end_move_number) == (end_word, 1)
+    assert (white.end_word, white.end_move_number) == (end_word, 2)
+    assert judge_result(black) == black_to_move
+    assert judge_result(white) == white_to_move
 
 
 def test_judge_result_without_end_line() -> None:
     """終局の行がない棋譜は unknown になることを確認する。"""
-    assert judge_result(_game(None, None)) == "unknown"
+    assert judge_result(parse_kif("1 ７六歩(77)\n")) == "unknown"

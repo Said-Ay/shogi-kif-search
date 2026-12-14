@@ -169,10 +169,12 @@ class Position:
             msg = f"成っている駒は成れません。from_square: {move.from_square}"
             raise ValueError(msg)
 
+        # 金・玉を成ろうとすると Piece の生成時に失敗するので、持ち駒の更新より先に作る
+        moved = Piece(piece.kind, piece.color, promoted=True) if move.promote else piece
         if captured is not None:
             # 成り駒を取っても、持ち駒には成っていない種類で入る
             self.hands[self.turn][captured.kind] += 1
-        self.board[to_row][to_col] = Piece(piece.kind, piece.color, promoted=True) if move.promote else piece
+        self.board[to_row][to_col] = moved
         self.board[from_row][from_col] = None
 
     def _push_drop(self, move: DropMove) -> None:

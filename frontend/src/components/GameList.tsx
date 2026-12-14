@@ -13,10 +13,12 @@ const PAGE_SIZE = 20;
 type GameListProps = {
   /** 対局を選んだときに、その対局の ID を受け取る */
   onSelect: (gameId: string) => void;
+  /** 値が変わると一覧を再読み込みする */
+  reloadKey: number;
 };
 
 /** 登録した棋譜の一覧。新しい順に並べ、行を押すとその対局を選ぶ */
-export function GameList({ onSelect }: GameListProps) {
+export function GameList({ onSelect, reloadKey }: GameListProps) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<GameListResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +36,7 @@ export function GameList({ onSelect }: GameListProps) {
             : "一覧を読み込めませんでした",
         );
       });
-  }, [page]);
+  }, [page, reloadKey]);
 
   return (
     <Stack>

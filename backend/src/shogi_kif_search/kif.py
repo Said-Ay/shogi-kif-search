@@ -131,6 +131,22 @@ _END_WORDS = frozenset(
 _HEADER_PATTERN = re.compile(r"([^：]+)：(.*)")
 
 
+class KifParseError(ValueError):
+    """KIF形式の棋譜として読めない行があったことを表す例外。
+
+    メッセージの先頭には `N行目: ` を付ける。`ValueError` の子クラスなので、
+    `except ValueError` で受け取っている呼び出し元はそのまま動く。
+
+    Attributes:
+        line_number: 読めなかった行の行番号。1から数える。
+    """
+
+    def __init__(self, line_number: int, message: str) -> None:
+        """例外を作る。"""
+        super().__init__(f"{line_number}行目: {message}")
+        self.line_number = line_number
+
+
 @dataclass(frozen=True)
 class KifGame:
     """KIF形式の棋譜から取り出した、本譜の内容。
@@ -161,7 +177,7 @@ def read_kif(path: Path) -> KifGame:
 
     Raises:
         UnicodeDecodeError: UTF-8でもcp932でも読めない場合。
-        ValueError: 棋譜として読めない場合。`parse_kif` と同じ。
+        KifParseError: 棋譜として読めない場合。`parse_kif` と同じ。
     """
     raw = path.read_bytes()
     try:
@@ -188,7 +204,7 @@ def parse_kif(text: str) -> KifGame:
         本譜の内容。
 
     Raises:
-        ValueError: 平手以外の手合割、手数が連番でない行、読めない指し手、
+        KifParseError: 平手以外の手合割、手数が連番でない行、読めない指し手、
             `&` で始まるしおり、どの形式にも当てはまらない行がある場合。
     """
     moves: list[Move] = []
@@ -197,8 +213,8 @@ def parse_kif(text: str) -> KifGame:
     end_move_number: int | None = None
     for line_number, number, move_text in _main_line_move_texts(text):
         if number != len(moves) + 1:
-            msg = f"{line_number}行目: 手数が{len(moves) + 1}ではありません。number: {number}"
-            raise ValueError(msg)
+            msg = f"手数が{len(moves) + 1}ではありません。number: {number}"
+            raise KifParseError(line_number, msg)
         if move_text in _END_WORDS:
             end_word = move_text
             end_move_number = number
@@ -206,8 +222,7 @@ def parse_kif(text: str) -> KifGame:
         try:
             move = parse_kif_move(move_text, previous_to)
         except ValueError as error:
-            msg = f"{line_number}行目: {error}"
-            raise ValueError(msg) from error
+            raise KifParseError(line_number, str(error)) from error
         moves.append(move)
         previous_to = move.to_square if isinstance(move, NormalMove) else move.square
     return KifGame(handicap=_HANDICAP, moves=tuple(moves), end_word=end_word, end_move_number=end_move_number)
@@ -225,7 +240,7 @@ def _main_line_move_texts(text: str) -> Iterator[tuple[int, int, str]]:
         行番号、手数、指し手の部分の組。
 
     Raises:
-        ValueError: 平手以外の手合割、`&` で始まるしおり、どの形式にも当てはまらない行がある場合。
+        KifParseError: 平手以外の手合割、`&` で始まるしおり、どの形式にも当てはまらない行がある場合。
     """
     for line_number, line in enumerate(text.splitlines(), start=1):
         stripped = line.strip()
@@ -234,8 +249,8 @@ def _main_line_move_texts(text: str) -> Iterator[tuple[int, int, str]]:
         if stripped.startswith("変化："):
             return
         if stripped.startswith("&"):
-            msg = f"{line_number}行目: しおりには対応していません。line: {line!r}"
-            raise ValueError(msg)
+            msg = f"しおりには対応していません。line: {line!r}"
+            raise KifParseError(line_number, msg)
         if move_line := _MOVE_LINE_PATTERN.fullmatch(line):
             number, move_text = move_line.groups()
             yield line_number, int(number), move_text
@@ -243,8 +258,8 @@ def _main_line_move_texts(text: str) -> Iterator[tuple[int, int, str]]:
         if header := _HEADER_PATTERN.fullmatch(stripped):
             key, value = header.groups()
             if key == "手合割" and value.strip() != _HANDICAP:
-                msg = f"{line_number}行目: 平手以外の手合割には対応していません。line: {line!r}"
-                raise ValueError(msg)
+                msg = f"平手以外の手合割には対応していません。line: {line!r}"
+                raise KifParseError(line_number, msg)
             continue
-        msg = f"{line_number}行目: KIF形式の行として読めません。line: {line!r}"
-        raise ValueError(msg)
+        msg = f"KIF形式の行として読めません。line: {line!r}"
+        raise KifParseError(line_number, msg)

@@ -9,7 +9,7 @@ import cshogi
 import pytest
 from cshogi import KIF
 
-from shogi_kif_search.kif import KifGame, parse_kif, parse_kif_move, read_kif
+from shogi_kif_search.kif import KifGame, KifParseError, parse_kif, parse_kif_move, read_kif
 from shogi_kif_search.move import DropMove, Move, NormalMove, Square
 from shogi_kif_search.piece import PieceKind
 from shogi_kif_search.usi import parse_usi
@@ -119,19 +119,23 @@ def test_parse_kif(text: str, end_word: str | None, end_move_number: int | None)
 
 
 @pytest.mark.parametrize(
-    ("text", "message"),
+    ("text", "line_number", "message"),
     [
-        ("1 ２六歩(27)\n3 ８四歩(83)\n", "2行目: 手数が2ではありません。"),
-        ("手合割：香落ち\n", "1行目: 平手以外の手合割には対応していません。"),
-        ("1 ２六歩(27)\n&しおり\n", "2行目: しおりには対応していません。"),
-        ("1 ２六歩(27)\nまで1手\n", "2行目: KIF形式の行として読めません。"),
-        ("1 同　歩(23)\n", "1行目: 直前の指し手がないので「同」を解釈できません。"),
+        ("1 ２六歩(27)\n3 ８四歩(83)\n", 2, "2行目: 手数が2ではありません。"),
+        ("手合割：香落ち\n", 1, "1行目: 平手以外の手合割には対応していません。"),
+        ("1 ２六歩(27)\n&しおり\n", 2, "2行目: しおりには対応していません。"),
+        ("1 ２六歩(27)\nまで1手\n", 2, "2行目: KIF形式の行として読めません。"),
+        ("1 同　歩(23)\n", 1, "1行目: 直前の指し手がないので「同」を解釈できません。"),
     ],
 )
-def test_parse_kif_invalid(text: str, message: str) -> None:
-    """手数の欠け、平手以外の手合割、しおり、どの形式にも当てはまらない行、読めない指し手はValueErrorになることを確認する。"""
-    with pytest.raises(ValueError, match=message):
+def test_parse_kif_invalid(text: str, line_number: int, message: str) -> None:
+    """読めない棋譜は KifParseError になり、行番号を属性から取り出せることを確認する。
+
+    手数の欠け、平手以外の手合割、しおり、どの形式にも当てはまらない行、読めない指し手を試す。
+    """
+    with pytest.raises(KifParseError, match=message) as excinfo:
         parse_kif(text)
+    assert excinfo.value.line_number == line_number
 
 
 @pytest.mark.parametrize(

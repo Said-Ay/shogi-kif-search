@@ -22,6 +22,26 @@ type GameCreateResponse = {
   game_id: string;
 };
 
+/** 盤上の結果。勝ち・負けは my_side と組み合わせて表示側で出す */
+export type GameResult = "black_win" | "white_win" | "draw" | "unknown";
+
+/** GET /api/games の一覧の1局分。GET /api/games/{game_id} も同じ形 */
+export type GameSummary = {
+  game_id: string;
+  /** 棋譜を登録した日時（ISO 8601） */
+  created_at: string;
+  my_side: Side;
+  result: GameResult;
+  move_count: number;
+};
+
+/** GET /api/games の応答 */
+export type GameList = {
+  /** 区切る前の対局の数 */
+  total: number;
+  games: GameSummary[];
+};
+
 /** API が成功以外の HTTP ステータスを返したときのエラー */
 export class ApiError extends Error {
   status: number;
@@ -58,4 +78,16 @@ export async function fetchGameMoves(gameId: string): Promise<MoveResponse[]> {
     `/api/games/${encodeURIComponent(gameId)}/moves`,
   );
   return data.moves;
+}
+
+/** 棋譜の一覧を新しい順に区切って返す（GET /api/games） */
+export async function fetchGames(
+  limit: number,
+  offset: number,
+): Promise<GameList> {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  return requestJson<GameList>(`/api/games?${params}`);
 }

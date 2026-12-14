@@ -8,10 +8,10 @@
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from shogi_kif_search.db import Move, Position
+from shogi_kif_search.db import Game, Move, Position
 from shogi_kif_search.sfen import strip_move_number
 from shogi_kif_search.usi import to_usi
 
@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     import uuid
     from collections.abc import Sequence
 
+    from sqlalchemy import Select
     from sqlalchemy.orm import Session
 
     from shogi_kif_search.game import PlayedMove
@@ -84,3 +85,66 @@ def list_moves_with_sfen(session: Session, game_id: uuid.UUID) -> list[tuple[Mov
         .order_by(Move.move_number)
     )
     return [(move, sfen) for move, sfen in session.execute(statement).all()]
+
+
+def _select_games_with_move_count() -> Select[Game, int]:
+    """対局と、その対局の手数を組にして取り出すクエリを作る。
+
+    手数は指し手の表から数える。対局ごとに数え直さず、1回のクエリでまとめて数える。
+    """
+    return (
+        select(Game, func.count(Move.move_number))
+        .outerjoin(Move, Move.game_id == Game.game_id)
+        .group_by(Game.game_id)
+    )
+
+
+def list_games(session: Session, limit: int, offset: int) -> list[tuple[Game, int]]:
+    """対局を新しい順に区切って、手数と組にして取り出す。
+
+    登録した日時の降順に並べ、同じなら対局のIDの順にする。
+
+    Args:
+        session: DBのセッション。
+        limit: 取り出す対局の数の上限。
+        offset: 先頭から飛ばす対局の数。
+
+    Returns:
+        対局と手数の組。
+    """
+    statement = (
+        _select_games_with_move_count()
+        .order_by(Game.created_at.desc(), Game.game_id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [(game, move_count) for game, move_count in session.execute(statement).all()]
+
+
+def count_games(session: Session) -> int:
+    """対局の数を数える。
+
+    Args:
+        session: DBのセッション。
+
+    Returns:
+        区切る前の対局の数。
+    """
+    return session.scalar(select(func.count()).select_from(Game)) or 0
+
+
+def get_game_with_move_count(session: Session, game_id: uuid.UUID) -> tuple[Game, int] | None:
+    """1局を、手数と組にして取り出す。
+
+    Args:
+        session: DBのセッション。
+        game_id: 対局のID。
+
+    Returns:
+        対局と手数の組。ない対局ならNone。
+    """
+    row = session.execute(_select_games_with_move_count().where(Game.game_id == game_id)).one_or_none()
+    if row is None:
+        return None
+    game, move_count = row
+    return game, move_count

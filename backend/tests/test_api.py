@@ -9,12 +9,13 @@ PostgreSQLに対して動かす。環境変数 DATABASE_URL がなければ飛�
 
 import os
 import uuid
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from shogi_kif_search.api import app, get_db, get_engine
@@ -127,4 +128,87 @@ def test_create_game_invalid_kif(client: TestClient, session: Session, kif: str)
 def test_get_game_moves_not_found(client: TestClient) -> None:
     """ない対局のIDを指定すると404になることを確認する。"""
     response = client.get(f"/api/games/{uuid.uuid4()}/moves")
+    assert response.status_code == HTTPStatus.NOT_FOUND
+
+
+def _post_games(client: TestClient, session: Session, kifs: list[str]) -> list[str]:
+    """棋譜を順に登録し、登録した順に1分ずつ新しい日時にして、対局のIDを返す。
+
+    テストは1つのトランザクションの中で動くので、`now()` で決まる登録日時はすべて同じになる。
+    並び順を確かめられるように、日時を直接書き換える。
+    """
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+    game_ids = []
+    for i, kif in enumerate(kifs):
+        response = client.post("/api/games", json={"kif": kif, "my_side": "black"})
+        assert response.status_code == HTTPStatus.CREATED
+        game_id = response.json()["game_id"]
+        session.execute(
+            update(Game)
+            .where(Game.game_id == uuid.UUID(game_id))
+            .values(created_at=base + timedelta(minutes=i))
+        )
+        game_ids.append(game_id)
+    return game_ids
+
+
+def test_get_games(client: TestClient, session: Session, game_001_path: Path) -> None:
+    """棋譜の一覧が新しい順に並び、手数と区切る前の数が返ることを確認する。"""
+    games_before = _count(session, Game)
+    kifs = [game_001_path.read_text(encoding="utf-8"), "1 ７六歩(77)\n", "1 ２六歩(27)\n2 ８四歩(83)\n"]
+    game_ids = _post_games(client, session, kifs)
+
+    response = client.get("/api/games", params={"limit": 3})
+    assert response.status_code == HTTPStatus.OK
+    data = response.json()
+    assert data["total"] == games_before + len(kifs)
+    # 最後に登録したものが先頭に来る
+    assert [game["game_id"] for game in data["games"]] == list(reversed(game_ids))
+    assert [game["move_count"] for game in data["games"]] == [2, 1, GAME_001_MOVES]
+    assert data["games"][0]["my_side"] == "black"
+    assert data["games"][0]["result"] == "unknown"
+
+
+def test_get_games_limit_offset(client: TestClient, session: Session) -> None:
+    """`limit` と `offset` で区切れて、`total` は区切る前の数のままであることを確認する。"""
+    games_before = _count(session, Game)
+    game_ids = _post_games(client, session, ["1 ７六歩(77)\n"] * 3)
+
+    response = client.get("/api/games", params={"limit": 1, "offset": 1})
+    assert response.status_code == HTTPStatus.OK
+    data = response.json()
+    assert data["total"] == games_before + len(game_ids)
+    assert [game["game_id"] for game in data["games"]] == [game_ids[1]]
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        pytest.param({"limit": 0}, id="limit_zero"),
+        pytest.param({"limit": 101}, id="limit_too_large"),
+        pytest.param({"offset": -1}, id="offset_negative"),
+    ],
+)
+def test_get_games_invalid_params(client: TestClient, params: dict[str, int]) -> None:
+    """`limit` が1〜100の外か、`offset` が負なら422になることを確認する。"""
+    response = client.get("/api/games", params=params)
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+def test_get_game(client: TestClient, session: Session, game_001_path: Path) -> None:
+    """1局の情報が、一覧の1件と同じ形で返ることを確認する。"""
+    [game_id] = _post_games(client, session, [game_001_path.read_text(encoding="utf-8")])
+
+    response = client.get(f"/api/games/{game_id}")
+    assert response.status_code == HTTPStatus.OK
+    game = response.json()
+    assert game["game_id"] == game_id
+    assert game["move_count"] == GAME_001_MOVES
+    listed = client.get("/api/games", params={"limit": 1}).json()["games"][0]
+    assert game == listed
+
+
+def test_get_game_not_found(client: TestClient) -> None:
+    """ない対局のIDを指定すると404になることを確認する。"""
+    response = client.get(f"/api/games/{uuid.uuid4()}")
     assert response.status_code == HTTPStatus.NOT_FOUND

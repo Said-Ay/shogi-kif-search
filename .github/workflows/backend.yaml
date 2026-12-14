@@ -20,6 +20,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    # API のテスト用の DB。compose.yaml と同じ版にする。CI の中だけで使う使い捨ての DB なので、パスワードは固定でよい
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: shogi_kif
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U user -d shogi_kif"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql+psycopg://user:ci-password@localhost:5432/shogi_kif
+
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -40,6 +59,9 @@ jobs:
 
       - name: Mypy
         run: uv run --locked mypy
+
+      - name: Create tables
+        run: uv run --locked alembic upgrade head
 
       - name: Pytest
         run: uv run --locked pytest --cov

@@ -74,7 +74,7 @@ def test_read_kif_game(game_001_path: Path) -> None:
     game = read_kif(game_001_path)
 
     assert len(game.moves) == 76  # noqa: PLR2004 棋譜の手数
-    assert game == KifGame(handicap="平手", moves=expected_moves)
+    assert game == KifGame(handicap="平手", moves=expected_moves, end_word="投了", end_move_number=77)
 
 
 @pytest.mark.parametrize("encoding", ["utf-8-sig", "cp932"])
@@ -86,28 +86,36 @@ def test_read_kif_encoding(tmp_path: Path, game_001_path: Path, encoding: str) -
 
 
 @pytest.mark.parametrize(
-    "text",
+    ("text", "end_word", "end_move_number"),
     [
         pytest.param(
             "手合割：平手\n手数----指手--\n1 ２六歩(27)\n2 ８四歩(83)\n3 ２五歩(26)\n4 中断\n5 ７六歩(77)\n",
+            "中断",
+            4,
             id="end_line",
         ),
         pytest.param(
             "1 ２六歩(27)\n2 ８四歩(83)\n3 ２五歩(26)+\n\n変化：3手\n3 ７六歩(77)\n",
+            None,
+            None,
             id="variation_without_end_line",
         ),
         pytest.param(
             "# コメント\n先手段級：初段\n1 ２六歩(27)\n*指し手のコメント\n2 ８四歩(83)\n3 ２五歩(26)\n",
+            None,
+            None,
             id="comment_and_unknown_header",
         ),
     ],
 )
-def test_parse_kif(text: str) -> None:
+def test_parse_kif(text: str, end_word: str | None, end_move_number: int | None) -> None:
     """終局の行か変化の行で止まり、コメントと未知のヘッダーを読み捨てることを確認する。
 
-    手合割を省略した棋譜は平手として読む。
+    手合割を省略した棋譜は平手として読む。終局の行があれば、その言葉と手数を持ち、なければ None になる。
     """
-    assert parse_kif(text) == KifGame(handicap="平手", moves=_FIRST_MOVES)
+    assert parse_kif(text) == KifGame(
+        handicap="平手", moves=_FIRST_MOVES, end_word=end_word, end_move_number=end_move_number
+    )
 
 
 @pytest.mark.parametrize(

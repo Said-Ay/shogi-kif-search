@@ -138,10 +138,14 @@ class KifGame:
     Attributes:
         handicap: 手合割。今は平手だけを扱う。
         moves: 本譜の指し手。初手から順に並ぶ。
+        end_word: 終局の行の言葉。例: `投了`。終局の行がない場合は None。
+        end_move_number: 終局の行の手数。その手数を指す番だった側が手番側になる。終局の行がない場合は None。
     """
 
     handicap: str
     moves: tuple[Move, ...]
+    end_word: str | None = None
+    end_move_number: int | None = None
 
 
 def read_kif(path: Path) -> KifGame:
@@ -189,11 +193,15 @@ def parse_kif(text: str) -> KifGame:
     """
     moves: list[Move] = []
     previous_to: Square | None = None
+    end_word: str | None = None
+    end_move_number: int | None = None
     for line_number, number, move_text in _main_line_move_texts(text):
         if number != len(moves) + 1:
             msg = f"{line_number}行目: 手数が{len(moves) + 1}ではありません。number: {number}"
             raise ValueError(msg)
         if move_text in _END_WORDS:
+            end_word = move_text
+            end_move_number = number
             break
         try:
             move = parse_kif_move(move_text, previous_to)
@@ -202,7 +210,7 @@ def parse_kif(text: str) -> KifGame:
             raise ValueError(msg) from error
         moves.append(move)
         previous_to = move.to_square if isinstance(move, NormalMove) else move.square
-    return KifGame(handicap=_HANDICAP, moves=tuple(moves))
+    return KifGame(handicap=_HANDICAP, moves=tuple(moves), end_word=end_word, end_move_number=end_move_number)
 
 
 def _main_line_move_texts(text: str) -> Iterator[tuple[int, int, str]]:

@@ -14,15 +14,13 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import Engine, create_engine, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 
-from shogi_kif_search.db import Game, Move, Position, User, get_or_create_user
-from shogi_kif_search.game import iter_positions
+from shogi_kif_search.db import Game, User, get_or_create_user
+from shogi_kif_search.game import iter_played_moves
 from shogi_kif_search.kif import KifGame, parse_kif
-from shogi_kif_search.sfen import strip_move_number
-from shogi_kif_search.usi import to_usi
+from shogi_kif_search.repository import add_moves, add_positions, list_moves_with_sfen
 
 app = FastAPI()
 
@@ -98,31 +96,16 @@ def create_game(
     """棋譜をアップロードする。"""
     try:
         kif_game: KifGame = parse_kif(request.kif)
-        # ジェネレータは取り出すときに局面を進めるので、不正な手をここで見つけるためにリストにする
-        position_records = list(iter_positions(kif_game))
+        # ジェネレータは取り出すときに局面を進めるので、DBに書く前に全手を検証するためにリストにする
+        played_moves = list(iter_played_moves(kif_game))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     user: User = get_or_create_user(session, "local")
     game: Game = Game(user_id=user.user_id, my_side=request.my_side, game_id=uuid.uuid4(), result="unknown")
     session.add(game)
-    for record in position_records:
-        if record.move_number == 0:
-            continue  # 初期局面はDBに登録しない
-        statement = (
-            insert(Position)
-            .values(position_hash=record.hash_value, sfen=strip_move_number(record.sfen))
-            .on_conflict_do_nothing(index_elements=[Position.position_hash])
-        )
-        session.execute(statement)
-        move = Move(
-            game_id=game.game_id,
-            move_number=record.move_number,
-            move=to_usi(kif_game.moves[record.move_number - 1]),
-            time_seconds=None,
-            position_hash=record.hash_value,
-        )
-        session.add(move)
-    session.commit()
+    add_positions(session, played_moves)
+    add_moves(session, game.game_id, played_moves)
+    session.commit()  # 対局・局面・指し手をまとめて1回で確定する
     return GameCreateResponseSchema(game_id=game.game_id)
 
 
@@ -134,13 +117,7 @@ def get_game_moves(
     game: Game | None = session.get(Game, game_id)
     if game is None:
         raise HTTPException(status_code=404, detail="Game not found")
-    statement = (
-        select(Move, Position.sfen)
-        .join(Position, Move.position_hash == Position.position_hash)
-        .where(Move.game_id == game_id)
-        .order_by(Move.move_number)
-    )
-    rows = session.execute(statement).all()
+    rows = list_moves_with_sfen(session, game_id)
     return GameMovesResponseSchema(
         game_id=game.game_id,
         moves=[

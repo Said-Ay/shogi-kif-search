@@ -110,6 +110,8 @@ def test_create_game_same_positions(client: TestClient, session: Session, game_0
         pytest.param("aaaaa", id="unreadable_line"),
         # 2手目を1手目で空いた７七から動かす。KIFとしては読めるが、局面を進めるときに分かる
         pytest.param("1 ７六歩(77)\n2 ７六歩(77)\n", id="impossible_move"),
+        # 5七の歩で後手の玉を取る。500ではなく400になる(#97)
+        pytest.param("1 ５一歩(57)\n", id="king_capture"),
     ],
 )
 def test_create_game_invalid_kif(client: TestClient, session: Session, kif: str) -> None:

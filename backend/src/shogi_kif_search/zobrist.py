@@ -113,9 +113,14 @@ def update_hash(old_hash: int, position: Position, move: Move) -> int:
         hash_value ^= _board_key(moved_piece, move.from_square)
 
         if captured_piece is not None:
+            # 玉は持ち駒にならないので、持ち駒の表を引く前に不正な手として止める
+            if captured_piece.kind is PieceKind.KING:
+                msg = "玉は取れません。"
+                raise ValueError(msg)
+
             hash_value ^= _board_key(captured_piece, move.to_square)
 
-            kind = captured_piece.kind
+            kind: PieceKind = captured_piece.kind
             color = position.turn
             count = position.hands[color][kind]
 

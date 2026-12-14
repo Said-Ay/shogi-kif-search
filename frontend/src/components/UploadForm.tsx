@@ -12,6 +12,7 @@ import { useState } from "react";
 import { ApiError, createGame } from "../api";
 import type { Side } from "../shogi/sfen";
 import { decodeKif } from "../shogi/decodeKif";
+import { stripPersonalInfo } from "../shogi/stripPersonalInfo";
 
 type UploadFormProps = {
   /** 登録が終わったときに、返ってきた対局の ID を受け取る */
@@ -49,9 +50,16 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
           setError(null);
           const bytes = await kifFile.arrayBuffer();
           const kif = decodeKif(bytes);
+          let strippedKif: string;
+          try {
+            strippedKif = stripPersonalInfo(kif);
+          } catch (e) {
+            setError(e instanceof Error ? e.message : "登録できませんでした");
+            return;
+          }
           let gameId: string;
           try {
-            gameId = await createGame(kif, mySide);
+            gameId = await createGame(strippedKif, mySide);
           } catch (e) {
             // KIF として読めない棋譜なら 400 が返る
             setError(

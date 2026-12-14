@@ -3,21 +3,13 @@
 
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { useEffect, useState } from "react";
+import { ApiError, fetchGameMoves } from "../api";
 import { parseSfen } from "../shogi/sfen";
 import { Board } from "./Board";
 import { Hand } from "./Hand";
 
 const INITIAL_SFEN =
   "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b -";
-
-/** GET /api/games/{game_id}/moves の応答の1手 */
-type Move = {
-  move_number: number;
-  move: string;
-  time_seconds: number | null;
-  position_hash: string;
-  sfen: string;
-};
 
 type GamePlayerProps = {
   /** 再生する対局の ID */
@@ -29,17 +21,17 @@ export function GamePlayer({ gameId }: GamePlayerProps) {
   const [sfens, setSfens] = useState<string[]>([INITIAL_SFEN]);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    fetch(`/api/games/${gameId}/moves`)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`対局を読み込めませんでした（${response.status}）`);
-        }
-        return response.json();
-      })
-      .then((data) =>
-        setSfens([INITIAL_SFEN, ...data.moves.map((move: Move) => move.sfen)]),
+    fetchGameMoves(gameId)
+      .then((moves) =>
+        setSfens([INITIAL_SFEN, ...moves.map((move) => move.sfen)]),
       )
-      .catch((e: Error) => setError(e.message));
+      .catch((e: unknown) =>
+        setError(
+          e instanceof ApiError
+            ? `対局を読み込めませんでした（${e.status}）`
+            : "対局を読み込めませんでした",
+        ),
+      );
   }, [gameId]);
   const [moveNumber, setMoveNumber] = useState(0);
   const lastMoveNumber = sfens.length - 1;

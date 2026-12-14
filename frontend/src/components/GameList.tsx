@@ -1,14 +1,14 @@
 // Copyright (C) 2026 Said-Ay
 // SPDX-License-Identifier: GPL-3.0-only
 
-import { Pagination, Stack, Table, Text, Title } from "@mantine/core";
+import { Stack, Text, Title } from "@mantine/core";
 import { useEffect, useState } from "react";
-import { ApiError, fetchGames } from "../api";
-import type { GameList as GameListResponse } from "../api";
-import { myResultLabel } from "../shogi/gameResult";
-
-/** 1ページに出す対局の数 */
-const PAGE_SIZE = 20;
+import {
+  apiErrorMessage,
+  fetchGames,
+  type GameList as GameListResponse,
+} from "../api";
+import { GameTable } from "./GameTable";
 
 type GameListProps = {
   /** 対局を選んだときに、その対局の ID を受け取る */
@@ -24,18 +24,19 @@ export function GameList({ onSelect, reloadKey }: GameListProps) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchGames(PAGE_SIZE, (page - 1) * PAGE_SIZE)
+    const controller = new AbortController();
+    const { signal } = controller;
+    fetchGames(page, signal)
       .then((list) => {
+        if (signal.aborted) return;
         setData(list);
         setError(null);
       })
       .catch((e: unknown) => {
-        setError(
-          e instanceof ApiError
-            ? `一覧を読み込めませんでした（${e.status}）`
-            : "一覧を読み込めませんでした",
-        );
+        if (!signal.aborted)
+          setError(apiErrorMessage(e, "一覧を読み込めませんでした"));
       });
+    return () => controller.abort();
   }, [page, reloadKey]);
 
   return (
@@ -46,45 +47,13 @@ export function GameList({ onSelect, reloadKey }: GameListProps) {
         <Text c="dimmed">まだ棋譜が登録されていません</Text>
       )}
       {data !== null && data.total > 0 && (
-        <>
-          <Table highlightOnHover>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>登録日時</Table.Th>
-                <Table.Th>自分</Table.Th>
-                <Table.Th>手数</Table.Th>
-                <Table.Th>結果</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {data.games.map((game) => (
-                <Table.Tr
-                  key={game.game_id}
-                  style={{ cursor: "pointer" }}
-                  onClick={() => onSelect(game.game_id)}
-                >
-                  <Table.Td>
-                    {new Date(game.created_at).toLocaleString("ja-JP")}
-                  </Table.Td>
-                  <Table.Td>
-                    {game.my_side === "black" ? "先手" : "後手"}
-                  </Table.Td>
-                  <Table.Td>{game.move_count}手</Table.Td>
-                  <Table.Td>
-                    {myResultLabel(game.result, game.my_side)}
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-          {data.total > PAGE_SIZE && (
-            <Pagination
-              value={page}
-              onChange={setPage}
-              total={Math.ceil(data.total / PAGE_SIZE)}
-            />
-          )}
-        </>
+        <GameTable
+          rows={data.games}
+          total={data.total}
+          page={page}
+          onPageChange={setPage}
+          onSelect={(game) => onSelect(game.game_id)}
+        />
       )}
     </Stack>
   );

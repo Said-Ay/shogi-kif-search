@@ -4,6 +4,14 @@
 import { pieceImageUrl } from "../shogi/pieceImageUrl";
 import type { HandKind, Side } from "../shogi/sfen";
 
+import {
+  BOARD_IMAGE,
+  MARGIN,
+  PIECE_WIDTH,
+  PIECE_HEIGHT,
+  TOTAL_WIDTH,
+} from "./boardLayout";
+
 type HandProps = {
   hand: Record<HandKind, number>;
   side: Side;
@@ -11,16 +19,10 @@ type HandProps = {
 
 const ORDER: HandKind[] = ["R", "B", "G", "S", "N", "L", "P"];
 
-/** 横幅は Board と同じ（盤の画像 439.215 ＋ 左右の余白 20×2）。並べたときに盤と端がそろう */
-const WIDTH = 479.215;
-const MARGIN = 20;
-/** 駒の大きさも Board と同じ（マスの幅 47.4386 の 96%、画像の縦横比 140:148） */
-const PIECE_WIDTH = 47.4386 * 0.96;
-const PIECE_HEIGHT = (PIECE_WIDTH * 148) / 140;
 const PADDING = 4;
 const HEIGHT = PIECE_HEIGHT + PADDING * 2;
 /** 駒1種類ぶんの幅。7種類がちょうど収まる */
-const SLOT = (WIDTH - MARGIN * 2) / ORDER.length;
+const SLOT = BOARD_IMAGE.width / ORDER.length;
 
 const KOMADAI_COLOR = "#E9CB8B";
 const KOMADAI_EDGE = "#C9A462";
@@ -31,14 +33,14 @@ export function Hand({ hand, side }: HandProps) {
   const owned = ORDER.filter((kind) => hand[kind] > 0);
   return (
     <svg
-      viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-      style={{ width: "100%", maxWidth: WIDTH, height: "auto" }}
+      viewBox={`0 0 ${TOTAL_WIDTH} ${HEIGHT}`}
+      style={{ width: "100%", maxWidth: TOTAL_WIDTH, height: "auto" }}
       role="img"
       aria-label={side === "black" ? "先手の持ち駒" : "後手の持ち駒"}
     >
       <rect
         x={MARGIN}
-        width={WIDTH - MARGIN * 2}
+        width={BOARD_IMAGE.width}
         height={HEIGHT}
         rx={4}
         fill={KOMADAI_COLOR}
@@ -49,7 +51,7 @@ export function Hand({ hand, side }: HandProps) {
         const slotLeft =
           side === "black"
             ? MARGIN + n * SLOT
-            : WIDTH - MARGIN - (n + 1) * SLOT;
+            : TOTAL_WIDTH - MARGIN - (n + 1) * SLOT;
         const pieceX =
           side === "black"
             ? slotLeft + PADDING

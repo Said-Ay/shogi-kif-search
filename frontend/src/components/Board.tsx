@@ -1,28 +1,17 @@
 // Copyright (C) 2026 Said-Ay
 // SPDX-License-Identifier: GPL-3.0-only
 
-import type { Position } from "../shogi/sfen";
+import { BOARD_SIZE, type Position } from "../shogi/sfen";
 import { pieceImageUrl, IMAGE_DIR } from "../shogi/pieceImageUrl";
-
-const BOARD_SIZE = 9;
-
-/** 盤の画像（light_458x500.svg）の大きさと、その中の罫線の位置。SVG の座標から測った値 */
-const BOARD_IMAGE = { width: 439.215, height: 479.792 };
-const GRID = {
-  left: 6.4025,
-  top: 6.13,
-  cellWidth: 47.4386,
-  cellHeight: 51.9618,
-};
-
-/** 駒の画像は 140×148。マスの幅より少しだけ小さく置く */
-const PIECE_WIDTH = GRID.cellWidth * 0.96;
-const PIECE_HEIGHT = (PIECE_WIDTH * 148) / 140;
-
-/** 盤の外の余白。上に筋の数字、右に段の漢数字を書く */
-const MARGIN = 20;
-const TOTAL_WIDTH = BOARD_IMAGE.width + MARGIN * 2;
-const TOTAL_HEIGHT = BOARD_IMAGE.height + MARGIN * 2;
+import {
+  BOARD_IMAGE,
+  GRID,
+  MARGIN,
+  PIECE_HEIGHT,
+  PIECE_WIDTH,
+  TOTAL_WIDTH,
+  TOTAL_HEIGHT,
+} from "./boardLayout";
 
 const LABEL_COLOR = "#6B5843";
 const KANJI_NUMBERS = ["一", "二", "三", "四", "五", "六", "七", "八", "九"];

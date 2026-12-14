@@ -23,3 +23,8 @@ updates:
       directory: "/frontend/"
       schedule:
         interval: "weekly"
+      groups:
+        # Vite の devtools は3つで1組なので、バージョンがずれないよう同じ PR で上げる
+        vite-devtools:
+          patterns:
+            - "@vitejs/devtools*"

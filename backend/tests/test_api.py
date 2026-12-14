@@ -212,3 +212,71 @@ def test_get_game_not_found(client: TestClient) -> None:
     """ない対局のIDを指定すると404になることを確認する。"""
     response = client.get(f"/api/games/{uuid.uuid4()}")
     assert response.status_code == HTTPStatus.NOT_FOUND
+
+
+# 玉を行って戻す手順。2手目の後と6手目の後が同じ局面(盤上・持ち駒・手番がすべて同じ)になる
+REPEATING_KIF = "1 ５八玉(59)\n2 ５二玉(51)\n3 ５九玉(58)\n4 ５一玉(52)\n5 ５八玉(59)\n6 ５二玉(51)\n"
+
+
+def _position_hash(client: TestClient, game_id: str, move_number: int) -> str:
+    """登録した対局のその手を指した後の局面のハッシュを取り出す。"""
+    moves = client.get(f"/api/games/{game_id}/moves").json()["moves"]
+    position_hash: str = moves[move_number - 1]["position_hash"]
+    return position_hash
+
+
+def test_search_position(client: TestClient, session: Session, game_001_path: Path) -> None:
+    """同じ局面を通る2局を登録するとどちらも検索の結果に出ることを確認する。"""
+    kif = game_001_path.read_text(encoding="utf-8")
+    [first_id] = _post_games(client, session, [kif])
+    position_hash = _position_hash(client, first_id, GAME_001_MOVES)
+    # 手元のDBにすでに同じ棋譜があっても確かめられるように、登録の前後の差で数える
+    before = client.get(f"/api/positions/{position_hash}/games").json()
+
+    [second_id] = _post_games(client, session, [kif])
+    response = client.get(f"/api/positions/{position_hash}/games", params={"limit": 100})
+    assert response.status_code == HTTPStatus.OK
+    data = response.json()
+    assert data["position_hash"] == position_hash
+    assert data["total"] == before["total"] + 1
+    assert data["summary"]["games"] == before["summary"]["games"] + 1
+    assert data["summary"]["unknown"] == before["summary"]["unknown"] + 1
+    found = {(o["game_id"], o["move_number"]) for o in data["occurrences"]}
+    assert {(first_id, GAME_001_MOVES), (second_id, GAME_001_MOVES)} <= found
+
+
+def test_search_position_twice_in_one_game(client: TestClient, session: Session) -> None:
+    """1局に同じ局面が2回現れると手は2件、対局は1局と数えることを確認する。"""
+    [game_id] = _post_games(client, session, [REPEATING_KIF])
+    position_hash = _position_hash(client, game_id, 2)
+    assert _position_hash(client, game_id, 6) == position_hash
+
+    data = client.get(f"/api/positions/{position_hash}/games").json()
+    assert data["total"] == 2  # noqa: PLR2004
+    assert data["summary"]["games"] == 1
+    assert [(o["game_id"], o["move_number"]) for o in data["occurrences"]] == [(game_id, 2), (game_id, 6)]
+
+
+def test_search_position_not_found(client: TestClient) -> None:
+    """どの対局にも現れない局面は404ではなく200と空の一覧になることを確認する。"""
+    response = client.get("/api/positions/0000000000000001/games")
+    assert response.status_code == HTTPStatus.OK
+    data = response.json()
+    assert data["total"] == 0
+    assert data["summary"] == {"games": 0, "black_win": 0, "white_win": 0, "draw": 0, "unknown": 0}
+    assert data["occurrences"] == []
+
+
+@pytest.mark.parametrize(
+    "position_hash",
+    [
+        pytest.param("29219CE88AAEB5BA", id="upper_case"),
+        pytest.param("29219ce88aaeb5b", id="too_short"),
+        pytest.param("29219ce88aaeb5bag", id="too_long"),
+        pytest.param("zz219ce88aaeb5ba", id="not_hex"),
+    ],
+)
+def test_search_position_invalid_hash(client: TestClient, position_hash: str) -> None:
+    """ハッシュが16桁の小文字の16進数でなければ422になることを確認する。"""
+    response = client.get(f"/api/positions/{position_hash}/games")
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY

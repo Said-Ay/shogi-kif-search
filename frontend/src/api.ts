@@ -91,3 +91,48 @@ export async function fetchGames(
   });
   return requestJson<GameList>(`/api/games?${params}`);
 }
+
+/** GET /api/positions/{position_hash}/games の結果ごとの対局の数 */
+export type PositionSummary = {
+  /** その局面が現れた対局の数*/
+  games: number;
+  black_win: number;
+  white_win: number;
+  draw: number;
+  unknown: number;
+};
+
+/** その局面が現れた1手分 */
+export type Occurrence = {
+  game_id: string;
+  /** その局面になった手数 */
+  move_number: number;
+  /** 棋譜を登録した日時（ISO 8601） */
+  created_at: string;
+  my_side: Side;
+  result: GameResult;
+};
+
+/** GET /api/positions/{position_hash}/games の応答 */
+export type PositionSearchResult = {
+  position_hash: string;
+  /** 区切る前の、その局面が現れた手の数 */
+  total: number;
+  summary: PositionSummary;
+  occurrences: Occurrence[];
+};
+
+/** その局面が現れた対局と手数を新しい順に区切って返す（GET /api/positions/{position_hash}/games） */
+export async function searchPosition(
+  positionHash: string,
+  limit: number,
+  offset: number,
+): Promise<PositionSearchResult> {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  return requestJson<PositionSearchResult>(
+    `/api/positions/${encodeURIComponent(positionHash)}/games?${params}`,
+  );
+}

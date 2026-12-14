@@ -24,3 +24,8 @@ export function absoluteGameUrl(gameId: string, moveNumber: number): string {
 export function rememberMove(gameId: string, moveNumber: number): void {
   window.history.replaceState(null, "", gameUrl(gameId, moveNumber));
 }
+
+/** 登録と一覧の画面（`?game=` なしの URL）に移る。履歴が増えるので、「進む」で元の対局に戻れる */
+export function openHome(): void {
+  window.location.assign(window.location.pathname);
+}

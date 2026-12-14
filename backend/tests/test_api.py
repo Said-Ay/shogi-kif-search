@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from shogi_kif_search.api import app, get_db, get_engine
+from shogi_kif_search.api import MAX_BODY_BYTES, app, get_db, get_engine
 from shogi_kif_search.db import Game, Move, Position
 
 if TYPE_CHECKING:
@@ -280,3 +280,28 @@ def test_search_position_invalid_hash(client: TestClient, position_hash: str) ->
     """ハッシュが16桁の小文字の16進数でなければ422になることを確認する。"""
     response = client.get(f"/api/positions/{position_hash}/games")
     assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+def test_create_game_too_large(client: TestClient, session: Session) -> None:
+    """1 MB を超える本文は 413 で断り、対局も指し手も残さない。"""
+    before = (_count(session, Game), _count(session, Move))
+
+    response = client.post("/api/games", json={"kif": "x" * (MAX_BODY_BYTES + 1), "my_side": "black"})
+
+    assert response.status_code == HTTPStatus.REQUEST_ENTITY_TOO_LARGE
+    assert (_count(session, Game), _count(session, Move)) == before
+
+
+def test_create_game_too_large_chunked(client: TestClient, session: Session) -> None:
+    """Content-Length のない chunked の本文も、上限を超えたところで 413 で断り、対局も指し手も残さない。"""
+    before = (_count(session, Game), _count(session, Move))
+    chunk = b"x" * 100_000
+
+    def body() -> Iterator[bytes]:
+        for _ in range(MAX_BODY_BYTES // len(chunk) + 1):
+            yield chunk
+
+    response = client.post("/api/games", content=body(), headers={"Content-Type": "application/json"})
+
+    assert response.status_code == HTTPStatus.REQUEST_ENTITY_TOO_LARGE
+    assert (_count(session, Game), _count(session, Move)) == before

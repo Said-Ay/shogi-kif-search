@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 
+from shogi_kif_search.body_limit import BodySizeLimitMiddleware
 from shogi_kif_search.db import Game, User, get_or_create_user
 from shogi_kif_search.game import iter_played_moves
 from shogi_kif_search.kif import KifGame, parse_kif
@@ -33,7 +34,11 @@ from shogi_kif_search.repository import (
     summarize_position,
 )
 
+# リクエストの本文の上限。decisions #75 のとおり。KIF は1局で数十 KB ほどなので、1 MB あれば足りる
+MAX_BODY_BYTES = 1_000_000
+
 app = FastAPI()
+app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES)
 
 # 棋譜の一覧を区切るときの、1回に返す数の既定値と上限
 DEFAULT_LIMIT = 20

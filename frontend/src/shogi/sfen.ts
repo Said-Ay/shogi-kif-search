@@ -23,7 +23,7 @@ export type Position = {
   hands: Hands;
 };
 
-const BOARD_SIZE = 9;
+export const BOARD_SIZE = 9;
 
 const PIECE_KINDS: readonly string[] = ["P", "L", "N", "S", "G", "B", "R", "K"];
 

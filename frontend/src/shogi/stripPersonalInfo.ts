@@ -19,6 +19,9 @@ function isMoveLine(line: string): boolean {
   );
 }
 
+/** 入力した棋譜の形式を修正するために画面に表示するエラー。 */
+export class KifFormatError extends Error {}
+
 /**
  * KIF の文字列から、残してよい行だけを残す。
  *
@@ -45,7 +48,9 @@ export function stripPersonalInfo(kif: string): string {
     ) {
       continue;
     } else {
-      throw new Error(`${index + 1}行目: この棋譜の形式には対応していません。`);
+      throw new KifFormatError(
+        `${index + 1}行目: この棋譜の形式には対応していません。`,
+      );
     }
   }
   return kept.join("\n");

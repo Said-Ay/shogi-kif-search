@@ -1,5 +1,16 @@
 # shogi-kif-search
 
+[![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)](backend/pyproject.toml)
+[![TypeScript 6.0](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript&logoColor=white)](frontend/package.json)
+[![React 19](https://img.shields.io/badge/React-19-087EA4?logo=react&logoColor=61DAFB)](frontend/package.json)
+[![FastAPI](https://img.shields.io/badge/FastAPI-008577?logo=fastapi&logoColor=white)](backend/pyproject.toml)
+[![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)](compose.yaml)
+
+[![バックエンドの CI](https://github.com/Said-Ay/shogi-kif-search/actions/workflows/backend.yaml/badge.svg?branch=main)](https://github.com/Said-Ay/shogi-kif-search/actions/workflows/backend.yaml)
+[![フロントエンドの CI](https://github.com/Said-Ay/shogi-kif-search/actions/workflows/frontend.yaml/badge.svg?branch=main)](https://github.com/Said-Ay/shogi-kif-search/actions/workflows/frontend.yaml)
+[![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-7254A3)](LICENSE)
+[![76 手のサンプル棋譜で同一局面を検索](https://img.shields.io/badge/Sample_KIF-76_moves-B26A19)](#同一局面の検索を試す)
+
 将棋の棋譜を再生しながら、同じ局面を通った別の対局を探せる Web アプリです。
 登録した棋譜をまとめて検索し、その局面からの次の一手や対局の勝敗を比べられます。
 

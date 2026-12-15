@@ -262,15 +262,15 @@ wheels = [
 
 [[package]]
 name = "cshogi"
-version = "1.3.3"
+version = "1.3.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/36/ee/621e49c13b7fa0ef88785b896ff4fc6d7e2d2e1968600949651b3674097a/cshogi-1.3.3.tar.gz", hash = "sha256:1e0de0cf9790c82fa3888e706a0bab5fd13305cb290e70f18b25185524bec83d", size = 796427, upload-time = "2026-11-29T06:14:25.175Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d7/6d/4d01714f9b97412d6b3858cc9453a91d7d5631099a84ec1b81c732ea749e/cshogi-1.3.4.tar.gz", hash = "sha256:fc4e5c33f07b1d93b49c18434dd26c1bc69e350268f15f71e496ef77507f4829", size = 797930, upload-time = "2026-12-12T03:07:05.046Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ad/ef/dc3888230d905a782061ca61499e17e88d445d3e142e4b544d28570f54a4/cshogi-1.3.3-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:db9c12a92e7edbfa9ae3373573060ed82516045c7d72917121efa45360ca592f", size = 7579652, upload-time = "2026-11-29T06:14:21.223Z" },
-    { url = "https://files.pythonhosted.org/packages/d1/f9/28148d38504d67d8d51815c0676f9f7f6a00b18568f74ba3eb1ff53f1f17/cshogi-1.3.3-cp314-cp314-win_amd64.whl", hash = "sha256:a98b293bc162ee026a4f78445e424e5fccde9c92ac0e9e0fecfa602b55c3a4c4", size = 1013032, upload-time = "2026-11-29T06:13:37.032Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/86/3d87b23269cf669c093a50a9a1031be3e2875b39c91c5e6e2bc395c94114/cshogi-1.3.4-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:727530a7e2fbe40477d902a24acfdbea3aa96645c87d10b3e2083494467e744e", size = 7577524, upload-time = "2026-12-12T03:07:55.861Z" },
+    { url = "https://files.pythonhosted.org/packages/a4/bc/99e5b5d0e7bcfcde1e9a10e65ae9c001ae2da10278bf6bc09163d1ea969b/cshogi-1.3.4-cp314-cp314-win_amd64.whl", hash = "sha256:dd3579930a824ff203e5a31980ee89b185e4edd8d17ae8b055b5a5f32ada04c0", size = 1013754, upload-time = "2026-12-12T03:06:40.27Z" },
 ]
 
 [[package]]
